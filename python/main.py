@@ -33,9 +33,13 @@ def match_status_code(status_code):
 aac_decoder_not_found_message = '''No AAC decoding method found. Please install FFmpeg to decode AAC.'''
 
 class Endel:
-    def vp(self, text: str = ''):
+    def vp(self, text: str = '', up: bool = False):
         if self.verbose:
+            if up:
+                print('\033[5A\033[1L\033[1A')
             print(f'[Verbose] {text}')
+            if up:
+                print('\033[5B')
 
     def __init__(self, verbose: bool = False):
         self.verbose = verbose
@@ -118,7 +122,6 @@ class Endel:
         # When using the Focus Soundscape, the entire 1 minute m3u8 is only 212 bytes long (as per Firefox DevTools).
         # Which makes sense considering that that is like 7 lines, 6 of which are just m3u8 tags. 
         hls_list = get(f'https://app.endel.io/api/pacific?mode={self.mode}&hour={hour}&duration=1')
-
         try:
             hls_list.raise_for_status()
         except HTTPError:
@@ -139,6 +142,7 @@ class Endel:
             elif isinstance(bline, bytes):
                 line = bline.decode('utf-8')
             if line.startswith('http'):
+                self.vp('Got URL Template.')
                 self.url_template = line.rsplit('/', 1)[0]
                 return True
         return False
@@ -161,11 +165,17 @@ class miscandmain:
         while not self.stop.is_set():
             if not self.endel.queue.full():
                 while self.paused or self.endel.queue.qsize() > 0:
+                    if self.stop.is_set():
+                        break
                     sleep(1)
-                aac_data = self.endel.download_audio_segment()
+                try:
+                    aac_data = self.endel.download_audio_segment()
+                except ValueError:
+                    self.endel.vp('A URL template has not been set, this error is harmless unless the program is stuck for longer than usual.', True)
                 while True:
                     try:
                         self.endel.queue.put(aac_data, block=True)
+                        self.endel.vp('Put AAC data in queue.', True)
                         break
                     except Full:
                         sleep(1)
@@ -179,6 +189,7 @@ class miscandmain:
         while not self.stop.is_set():
             try:
                 aac_segment = self.endel.queue.get(timeout=0.1)
+                self.endel.vp('Got AAC data.', True)
                 self.endel.queue.task_done()
             except Empty:
                 if self.stop.is_set():
@@ -189,6 +200,7 @@ class miscandmain:
             pcm_array = array('h')
             from subprocess import run, PIPE
             pcm_bytes = run(['ffmpeg', '-hide_banner', '-v', 'warning', '-i', '-', '-ar', '48k', '-ac', '2', '-f', 's16le', '-'], input=aac_segment, stdout=PIPE)
+            self.endel.vp('Decoded AAC data.', True)
             for i in range(0, len(pcm_bytes.stdout), 1024):
                 gain = self.volume / 100
                 if self.paused:
@@ -214,7 +226,7 @@ class miscandmain:
                 modified_pcm_bytes = pcm_array.tobytes()
                 underflowed = self.speaker.write(modified_pcm_bytes)
                 if underflowed:
-                    self.endel.vp('Output stream underflowed.')
+                    self.endel.vp('Output stream underflowed.', True)
 
     def main_ui(self):
         from threading import Thread
@@ -242,13 +254,14 @@ class miscandmain:
                     case 1:
                         previous_volume = self.volume
                         while self.volume != 0:
-                            self.volume -= 1
+                            self.volume -= previous_volume / 100
                             self.volume = max(0, self.volume)
                             sleep(0.01)
                         self.stop.set()
                         self.endel.segment_index = 0
                         self.endel.url_template = ''
                         for thread in threads:
+                            self.endel.vp(thread)
                             thread.join()
                         # Might at one point need != 0 if that gets changed for some stupid reason.
                         while self.endel.queue.qsize():
@@ -276,6 +289,7 @@ class miscandmain:
                             sleep(0.01)
                         self.stop.set()
                         for thread in threads:
+                            self.endel.vp(thread)
                             thread.join()
                         self.endel.url_template = ''
                         self.endel.segment_index = 0
@@ -290,6 +304,7 @@ class miscandmain:
                         self.paused = False
                         self.stop.set()
                         for thread in threads:
+                            self.endel.vp(thread)
                             thread.join()
                         self.endel = self.ui = self.speaker = None
                         sysexit(0)
