@@ -155,17 +155,18 @@ class miscandmain:
         self.ui = ui.UI()
         self.stop = Event()
         # In case people want verbose stuff for some reason.
-        # It's also buggy in terms of how it handles stuff.
         self.endel = Endel(verbose=bool(getenv('VERBOSE')))
         # Upsampling technically has no use, but surely there must be a reason why Endel provides 48kHz audio segments.
         self.speaker = RawOutputStream(samplerate=48000, channels=2, dtype='int16')
         self.paused: bool = False
         self.volume = 100
 
+    # CPU intensive function when fetching audio.
     def audio_fetcher(self):
         while not self.stop.is_set():
             if not self.endel.queue.full():
-                while self.paused or self.endel.queue.qsize() > 0:
+                # Using or leaves the program stuck at the first audio segment all because it's paused.
+                while self.paused and self.endel.queue.qsize() > 0:
                     if self.stop.is_set():
                         break
                     sleep(1)
@@ -175,11 +176,14 @@ class miscandmain:
                     self.endel.vp('A URL template has not been set, this error is harmless unless the program is stuck for longer than usual.', True)
                 while True:
                     try:
-                        self.endel.queue.put(aac_data, block=True)
+                        self.endel.queue.put(aac_data, timeout=0.1)
                         self.endel.vp('Put AAC data in queue.', True)
                         break
                     except Full:
-                        sleep(1)
+                        sleep(4.9)
+            else:
+                # This stops the quite heavy CPU usage (this function without this sleep takes a lot more CPU than it should.)
+                sleep(0.5)
 
     def audio_player(self):
         from sys import byteorder
