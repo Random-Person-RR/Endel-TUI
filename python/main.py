@@ -155,6 +155,7 @@ class miscandmain:
         self.ui = ui.UI()
         self.stop = Event()
         # In case people want verbose stuff for some reason.
+        # It's also buggy in terms of how it handles stuff.
         self.endel = Endel(verbose=bool(getenv('VERBOSE')))
         # Upsampling technically has no use, but surely there must be a reason why Endel provides 48kHz audio segments.
         self.speaker = RawOutputStream(samplerate=48000, channels=2, dtype='int16')
