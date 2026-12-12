@@ -249,7 +249,7 @@ class miscandmain:
             print('done')
             while not self.stop.is_set():
                 try:
-                    chosen = self.ui.menu(['Play' if self.paused else 'Pause', 'Regenerate', 'Set Volume', 'Change Soundscape', 'Exit'])
+                    chosen = self.ui.menu(['Play' if self.paused else 'Pause', 'Regenerate', 'Set Volume', 'Change Soundscape', 'Exit', 'Show Stats'])
                 except KeyboardInterrupt:
                     # Just trigger a cleanup
                     chosen = 4
@@ -313,6 +313,8 @@ class miscandmain:
                             thread.join()
                         self.endel = self.ui = self.speaker = None
                         sysexit(0)
+                    case 5:
+                        print(f'\033[1m\033[2mSegment Index:\033[0m {self.endel.segment_index}\n\033[1m\033[2mCurrent Decoder:\033[0m {self.endel.audio_decoding_method_used[1]}\n\033[1m\033[2mCurrent Soundscape (API name):\033[0m {self.endel.mode}\n\033[1m\033[2mURL template:\033[0m {self.endel.url_template}\n\033[1m\033[2mSegments in queue:\033[0m {self.endel.queue.qsize()}')
                     
 
         
