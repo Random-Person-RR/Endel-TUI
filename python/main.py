@@ -1,9 +1,9 @@
 from requests import get, HTTPError, ConnectTimeout, ReadTimeout
+from requests.exceptions import ConnectionError
 from queue import Queue, Full, Empty
 from time import sleep, localtime
 import ui
 from sys import exit as sysexit
-from tqdm import tqdm
 
 class EndelHTTPError(Exception):
     def __init__(
@@ -56,7 +56,7 @@ class Endel:
         if which('ffmpeg'):
             self.vp('FFmpeg found!')
             from os.path import exists, abspath
-            path_to_aac = abspath(f'{__file__}/../../static.aac')
+            path_to_aac = abspath(f'{__file__}/../../test.aac')
             if not exists(path_to_aac):
                 raise FileNotFoundError('Test AAC file not found.')
             self.vp('Testing if FFmpeg can successfully decode the AAC')
@@ -77,7 +77,7 @@ class Endel:
             raise ValueError('A URL template has not been set yet, please set one.')
         hour = localtime().tm_hour
         while True:
-            aac_segment = get(f'{self.url_template}/{self.mode}_{hour}_60s_{self.segment_index:04}.aac', timeout=10, stream=False)
+            aac_segment = get(f'{self.url_template}/{self.mode}_{hour}_60s_{self.segment_index:04}.aac', timeout=30, stream=False)
             try:
                 aac_segment.raise_for_status()
                 break
@@ -108,6 +108,7 @@ class Endel:
                 print(f'Segment could not be fetched in 10 seconds, Retrying in 10 seconds. ({retries}/5)')
                 retries += 1
                 sleep(10)
+            
         self.segment_index += 1
         return aac_segment.content
 
@@ -127,7 +128,7 @@ class Endel:
                 match err.code:
                     case 429:
                         # TODO: Update line number later once finished.
-                        # Endel as of 22nd of November as said in line 105 has no rate limits, 6-7 requests a second on a Colab CPU Runtime on the /api/pacific endpoint did not trigger a 429 running for 5 minutes.
+                        # Endel as of 22nd of November as said in line 90 has no rate limits, 6-7 requests a second on a Colab CPU Runtime on the /api/pacific endpoint did not trigger a 429 running for 5 minutes.
                         raise RuntimeError('Got 429 Too Many Requests, what could you have been possibly doing?')
                     case 404:
                         raise RuntimeError('Endel API mode string is probably incorrect, please update.')
@@ -159,7 +160,7 @@ class miscandmain:
     def audio_fetcher(self):
         while not self.stop.is_set():
             if not self.endel.queue.full():
-                while self.paused and self.endel.queue.qsize() > 0:
+                while self.paused or self.endel.queue.qsize() > 0:
                     sleep(1)
                 aac_data = self.endel.download_audio_segment()
                 while True:
@@ -225,6 +226,10 @@ class miscandmain:
             threads = [Thread(target=self.audio_fetcher), Thread(target=self.audio_player)]
             for thread in threads:
                 thread.start()
+            print('Waiting for first audio segment... ', end='', flush=True)
+            while not self.endel.queue.qsize() > 0:
+                pass
+            print('done')
             while not self.stop.is_set():
                 try:
                     chosen = self.ui.menu(['Play' if self.paused else 'Pause', 'Regenerate', 'Set Volume', 'Change Soundscape', 'Exit'])
